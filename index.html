@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 醫療級補水助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        body { font-family: 'Noto+Sans+TC', sans-serif; background-color: #f1f5f9; -webkit-tap-highlight-color: transparent; }
+        .glass-card { background: white; border-radius: 1.5rem; border: 1px solid #e2e8f0; }
+        .progress-ring__circle { transition: stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1); transform: rotate(-90deg); transform-origin: 50% 50%; }
+        input[type="number"], input[type="time"] { -moz-appearance: textfield; outline: none; }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .animate-pop { animation: pop 0.3s cubic-bezier(0.26, 0.53, 0.74, 1.48); }
+        @keyframes pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+    </style>
+</head>
+<body class="pb-10">
+    <div class="max-w-md mx-auto min-h-screen flex flex-col">
+        
+        <!-- Header -->
+        <header class="p-6 bg-white border-b sticky top-0 z-30 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-black text-slate-800 tracking-tighter">AI 醫療補水</h1>
+                <div id="dehydration-badge" class="hidden mt-1 px-2 py-0.5 bg-red-100 text-red-600 text-[10px] font-black rounded flex items-center gap-1">
+                    <span class="w-2 h-2 bg-red-500 rounded-full animate-ping"></span> 偵測到脫水風險
+                </div>
+            </div>
+            <button onclick="openModal('settings-modal')" class="p-2 bg-slate-50 rounded-xl border text-slate-400 active:scale-90 transition-transform">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066-1.543.94-3.31-.826-2.37-2.37-1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+            </button>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="p-4 space-y-4 flex-grow overflow-y-auto">
+            
+            <!-- 進度顯示區 -->
+            <section class="glass-card p-6 flex items-center justify-between shadow-sm relative overflow-hidden">
+                <div class="z-10">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">今日進度</p>
+                    <div class="flex items-baseline gap-1 mt-1">
+                        <span id="display-current" class="text-5xl font-black text-slate-800">0</span>
+                        <span class="text-slate-400 font-bold">/ <span id="display-goal">2000</span> ml</span>
+                    </div>
+                    <div id="ai-suggestion" class="mt-4 text-[10px] font-bold text-blue-600 bg-blue-50 px-3 py-2 rounded-lg inline-block">
+                        ✨ 正在根據您的生理狀態優化中...
+                    </div>
+                </div>
+                <div class="relative flex items-center justify-center">
+                    <svg class="w-32 h-32">
+                        <circle class="text-slate-100" stroke-width="10" stroke="currentColor" fill="transparent" r="55" cx="64" cy="64" />
+                        <circle id="progress-circle" class="text-blue-500 progress-ring__circle" stroke-width="10" stroke-dasharray="345.5" stroke-dashoffset="345.5" stroke-linecap="round" stroke="currentColor" fill="transparent" r="55" cx="64" cy="64" />
+                    </svg>
+                </div>
+            </section>
+
+            <!-- 環境與活動即時輸入 -->
+            <section class="glass-card p-5 shadow-sm border-l-4 border-blue-500">
+                <h3 class="text-sm font-black text-slate-700 mb-4 flex items-center gap-2">
+                    🌡️ 生理與環境同步
+                </h3>
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <div class="bg-slate-50 p-3 rounded-2xl">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-tight">目前心率 (bpm)</label>
+                        <input type="number" id="input-current-hr" oninput="autoCalculate()" class="w-full bg-transparent text-lg font-black text-slate-700" placeholder="70">
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded-2xl">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-tight">環境溫度 (°C)</label>
+                        <input type="number" id="input-temp" oninput="autoCalculate()" class="w-full bg-transparent text-lg font-black text-slate-700" value="26">
+                    </div>
+                </div>
+                <div class="flex gap-2 overflow-x-auto pb-1">
+                    <button onclick="toggleCondition('isSport')" id="btn-sport" class="whitespace-nowrap px-4 py-2 rounded-xl bg-slate-100 text-xs font-black text-slate-500 transition-all">🏃 正在運動</button>
+                    <button onclick="toggleCondition('isOutdoor')" id="btn-outdoor" class="whitespace-nowrap px-4 py-2 rounded-xl bg-slate-100 text-xs font-black text-slate-500 transition-all">☀️ 戶外活動</button>
+                </div>
+            </section>
+
+            <!-- AI 飲食建議分析 -->
+            <section class="glass-card p-5 shadow-sm border-2 border-dashed border-blue-200">
+                <h3 class="text-sm font-black text-slate-700 mb-3 flex items-center gap-2">🥗 AI 飲食分析建議</h3>
+                <div class="flex gap-2">
+                    <input type="text" id="diet-input" class="flex-grow p-3 bg-slate-50 rounded-xl text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500" placeholder="吃了火鍋、喝了咖啡...">
+                    <button onclick="analyzeDiet()" class="bg-blue-600 text-white px-4 py-3 rounded-xl font-black text-sm shadow-md active:scale-95">分析</button>
+                </div>
+                <div id="diet-result" class="hidden mt-3 text-xs text-slate-600 leading-relaxed bg-blue-50/50 p-3 rounded-xl"></div>
+            </section>
+
+            <!-- 補水排程 -->
+            <section class="glass-card p-5 shadow-sm">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-sm font-black text-slate-700">📅 AI 醫療日程</h3>
+                    <button onclick="replanSchedule()" class="text-[10px] bg-slate-900 text-white px-3 py-1.5 rounded-lg font-black active:scale-95 transition-all">重新編排</button>
+                </div>
+                <div id="schedule-container" class="space-y-3">
+                    <!-- Schedule items -->
+                </div>
+            </section>
+        </main>
+
+        <!-- 底部控制欄 (已移除失效的自訂輸入按鈕) -->
+        <nav class="bg-white border-t p-4 pb-8 sticky bottom-0 z-30 shadow-[0_-10px_20px_rgba(0,0,0,0.05)]">
+            <div class="max-w-md mx-auto grid grid-cols-3 gap-3">
+                <button onclick="changeSign()" id="sign-btn" class="bg-slate-100 text-blue-600 py-4 rounded-2xl font-black text-2xl active:scale-90 transition-transform">＋</button>
+                <button onclick="addWater(250)" class="bg-blue-50 text-blue-700 py-4 rounded-2xl font-black text-lg active:scale-90 transition-transform">250</button>
+                <button onclick="addWater(500)" class="bg-blue-600 text-white py-4 rounded-2xl font-black text-lg shadow-lg shadow-blue-200 active:scale-90 transition-transform">500</button>
+            </div>
+        </nav>
+    </div>
+
+    <!-- 設定 Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-slate-900/60 z-[100] hidden items-center justify-center p-6 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-sm rounded-[2.5rem] p-8 shadow-2xl animate-pop overflow-y-auto max-h-[90vh]">
+            <h2 class="text-xl font-black mb-6 text-slate-800">生理檔案與作息</h2>
+            <div class="space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase block mb-1">體重 (kg)</label>
+                        <input type="number" id="user-weight" class="w-full p-4 bg-slate-50 rounded-2xl font-bold" value="65">
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase block mb-1">年齡</label>
+                        <input type="number" id="user-age" class="w-full p-4 bg-slate-50 rounded-2xl font-bold" value="30">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase block mb-1">起床時間</label>
+                        <input type="time" id="user-wake" class="w-full p-4 bg-slate-50 rounded-2xl font-bold" value="08:00">
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase block mb-1">就寢時間</label>
+                        <input type="time" id="user-sleep" class="w-full p-4 bg-slate-50 rounded-2xl font-bold" value="23:00">
+                    </div>
+                </div>
+                <div>
+                    <label class="text-[10px] font-black text-slate-400 uppercase block mb-1">靜止心率 (bpm)</label>
+                    <input type="number" id="user-resting-hr" class="w-full p-4 bg-slate-50 rounded-2xl font-bold" value="70">
+                </div>
+                <div class="space-y-2 border-t pt-4">
+                    <p class="text-[10px] font-black text-slate-400 uppercase">醫療史監控</p>
+                    <div class="grid grid-cols-1 gap-2">
+                        <label class="flex items-center justify-between p-3 bg-slate-50 rounded-xl cursor-pointer">
+                            <span class="text-sm font-bold text-slate-600">糖尿病</span>
+                            <input type="checkbox" id="path-diabetes" class="w-5 h-5 rounded-md">
+                        </label>
+                        <label class="flex items-center justify-between p-3 bg-slate-50 rounded-xl cursor-pointer">
+                            <span class="text-sm font-bold text-slate-600">腎臟疾病</span>
+                            <input type="checkbox" id="path-kidney" class="w-5 h-5 rounded-md">
+                        </label>
+                        <label class="flex items-center justify-between p-3 bg-slate-50 rounded-xl cursor-pointer">
+                            <span class="text-sm font-bold text-slate-600">心臟病</span>
+                            <input type="checkbox" id="path-heart" class="w-5 h-5 rounded-md">
+                        </label>
+                    </div>
+                </div>
+                <button onclick="saveAndReplan()" class="w-full py-4 bg-slate-900 text-white rounded-2xl font-black shadow-xl mt-4 active:scale-95 transition-all">儲存並重編排程</button>
+                <button onclick="closeModal('settings-modal')" class="w-full py-2 text-slate-400 text-xs font-bold">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = "";
+        const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent";
+
+        let state = {
+            current: 0,
+            goal: 2000,
+            sign: 1,
+            user: { weight: 65, age: 30, restingHr: 70, wake: "08:00", sleep: "23:00" },
+            conditions: { isSport: false, isOutdoor: false, currentHr: 70, temp: 26 },
+            pathology: { diabetes: false, kidney: false, heart: false },
+            schedule: [],
+            isDehydrated: false
+        };
+
+        const ringCircumference = 345.5;
+
+        window.onload = () => {
+            const saved = localStorage.getItem('water_ai_pro_v3');
+            if(saved) state = JSON.parse(saved);
+            updateUI();
+            autoCalculate(false);
+        };
+
+        function autoCalculate(triggerReplan = true) {
+            let base = state.user.weight * 30;
+            if (state.user.age > 65) base *= 0.9;
+            if (state.pathology.kidney) base *= 0.8;
+            if (state.pathology.heart) base *= 0.85;
+            if (state.pathology.diabetes) base *= 1.1;
+
+            const temp = parseInt(document.getElementById('input-temp').value) || 26;
+            if (temp > 32) base += 500;
+            if (state.conditions.isSport) base += 600;
+            if (state.conditions.isOutdoor) base += 400;
+
+            const currentHrValue = parseInt(document.getElementById('input-current-hr').value);
+            const currentHr = isNaN(currentHrValue) ? state.user.restingHr : currentHrValue;
+            
+            const wasDehydrated = state.isDehydrated;
+            // 判定隱性脫水：當前心率 > 靜止心率 + 15
+            state.isDehydrated = (currentHr > state.user.restingHr + 15);
+            
+            if (state.isDehydrated) {
+                base += 300;
+                document.getElementById('ai-suggestion').innerText = "⚠️ 偵測到隱性脫水！請立即補充水分。";
+                document.getElementById('dehydration-badge').classList.remove('hidden');
+                
+                if (!wasDehydrated && triggerReplan) {
+                    insertEmergencyTask();
+                }
+            } else {
+                document.getElementById('ai-suggestion').innerText = "✨ 生理狀態平穩，持續追蹤中。";
+                document.getElementById('dehydration-badge').classList.add('hidden');
+            }
+
+            state.goal = Math.round(base);
+            saveData();
+            updateUI();
+        }
+
+        function insertEmergencyTask() {
+            const now = new Date();
+            const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            const emergencyTask = {
+                id: 'emergency_' + Date.now(),
+                time: timeStr,
+                note: "🚨 脫水救援：請補充電解質與 300ml 水",
+                isMed: false,
+                amount: 300,
+                done: false,
+                isEmergency: true
+            };
+            state.schedule = [emergencyTask, ...state.schedule];
+            updateUI();
+        }
+
+        async function replanSchedule() {
+            const container = document.getElementById('schedule-container');
+            container.innerHTML = `<div class="py-10 flex flex-col items-center"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mb-2"></div><p class="text-[10px] font-black text-slate-400 uppercase">AI 分析作息與病史中...</p></div>`;
+
+            const prompt = `
+                作息: ${state.user.wake} 起床, ${state.user.sleep} 就寢。
+                生理: ${state.user.weight}kg, 年齡${state.user.age}, 靜止心率${state.user.restingHr}bpm。
+                目前狀況: 心率${document.getElementById('input-current-hr').value || state.user.restingHr}bpm, 溫度${document.getElementById('input-temp').value}°C, 運動:${state.conditions.isSport}, 戶外:${state.conditions.isOutdoor}, 脫水風險:${state.isDehydrated}。
+                病史: 糖尿病(${state.pathology.diabetes}), 腎臟病(${state.pathology.kidney}), 心臟病(${state.pathology.heart})。
+                今日目標: ${state.goal}ml。
+                
+                指令:
+                1. 根據作息時間均勻分佈飲水點。
+                2. 若有腎病/心臟病，單次飲水不超過200ml。
+                3. 若有脫水風險，在目前時間點附近增加「電解質補充」。
+                4. 糖尿病請提醒「不喝含糖飲料」。
+                5. 僅回傳 JSON 陣列: [{"id":"uuid","time":"HH:mm","note":"內容","isMed":bool,"amount":int}]
+            `;
+
+            try {
+                const res = await callAI(prompt, "專業臨床醫療 AI。只輸出 JSON。");
+                const cleanJson = res.replace(/```json|```/g, "").trim();
+                state.schedule = JSON.parse(cleanJson);
+                saveData();
+                updateUI();
+            } catch (e) {
+                container.innerHTML = `<p class="text-xs text-red-500 font-bold p-4 text-center">AI 排程連線失敗。</p>`;
+            }
+        }
+
+        async function analyzeDiet() {
+            const input = document.getElementById('diet-input').value;
+            if(!input) return;
+            const resEl = document.getElementById('diet-result');
+            resEl.classList.remove('hidden');
+            resEl.innerText = "⏳ 正在計算分析...";
+
+            const prompt = `使用者攝取: "${input}"。分析鈉含量/脫水影響，回傳格式: "建議文字 | 調整水量數字(正值增加,負值減少)"。`;
+            try {
+                const res = await callAI(prompt, "營養專家。");
+                const parts = res.split('|');
+                resEl.innerText = `💡 ${parts[0]}`;
+                if(parts[1] && !isNaN(parts[1].trim())) {
+                    state.goal += parseInt(parts[1].trim());
+                    updateUI();
+                }
+            } catch (e) { resEl.innerText = "無法分析。"; }
+        }
+
+        function updateUI() {
+            document.getElementById('display-current').innerText = state.current;
+            document.getElementById('display-goal').innerText = state.goal;
+            const offset = ringCircumference - (Math.min(state.current / state.goal, 1) * ringCircumference);
+            document.getElementById('progress-circle').style.strokeDashoffset = offset;
+
+            document.getElementById('btn-sport').className = state.conditions.isSport ? "whitespace-nowrap px-4 py-2 rounded-xl bg-blue-600 text-xs font-black text-white shadow-lg" : "whitespace-nowrap px-4 py-2 rounded-xl bg-slate-100 text-xs font-black text-slate-500";
+            document.getElementById('btn-outdoor').className = state.conditions.isOutdoor ? "whitespace-nowrap px-4 py-2 rounded-xl bg-orange-500 text-xs font-black text-white shadow-lg" : "whitespace-nowrap px-4 py-2 rounded-xl bg-slate-100 text-xs font-black text-slate-500";
+
+            const container = document.getElementById('schedule-container');
+            if(state.schedule.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-300 font-bold text-center py-6 tracking-widest">點擊「重新編排」啟動 AI 日程</p>`;
+            } else {
+                container.innerHTML = state.schedule.map(s => `
+                    <div class="flex items-center justify-between p-4 rounded-2xl border-l-4 transition-all ${s.done ? 'bg-slate-50 opacity-40 border-slate-200' : s.isMed || s.isEmergency ? 'bg-red-50 border-red-500 shadow-sm' : 'bg-blue-50 border-blue-500'}">
+                        <div class="flex items-center gap-4 text-left">
+                            <input type="checkbox" ${s.done ? 'checked' : ''} onchange="toggleTask('${s.id}')" class="w-5 h-5 rounded-md accent-blue-600 cursor-pointer">
+                            <div>
+                                <p class="text-[10px] font-black ${s.isMed || s.isEmergency ? 'text-red-500' : 'text-blue-500'} uppercase">${s.time} ${s.isMed ? '醫療' : s.isEmergency ? '緊急' : '建議'}</p>
+                                <p class="text-sm font-bold text-slate-700 leading-tight">${s.note} ${s.amount ? `<span class="text-slate-400 text-[10px] ml-1">${s.amount}ml</span>` : ''}</p>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function addWater(ml) {
+            state.current = Math.max(0, state.current + (ml * state.sign));
+            updateUI();
+            saveData();
+        }
+
+        function changeSign() {
+            state.sign *= -1;
+            const btn = document.getElementById('sign-btn');
+            btn.innerText = state.sign === 1 ? "＋" : "－";
+            btn.className = state.sign === 1 ? "bg-slate-100 text-blue-600 py-4 rounded-2xl font-black text-2xl active:scale-90 transition-transform" : "bg-red-100 text-red-600 py-4 rounded-2xl font-black text-2xl active:scale-90 transition-transform";
+        }
+
+        function toggleCondition(key) {
+            state.conditions[key] = !state.conditions[key];
+            autoCalculate(true);
+        }
+
+        function toggleTask(id) {
+            const task = state.schedule.find(x => x.id === id);
+            if(task) {
+                task.done = !task.done;
+                if(task.done && !task.isMed) addWater(task.amount || 250);
+                updateUI();
+                saveData();
+            }
+        }
+
+        function openModal(id) {
+            document.getElementById('user-weight').value = state.user.weight;
+            document.getElementById('user-age').value = state.user.age;
+            document.getElementById('user-wake').value = state.user.wake;
+            document.getElementById('user-sleep').value = state.user.sleep;
+            document.getElementById('user-resting-hr').value = state.user.restingHr;
+            document.getElementById('path-diabetes').checked = state.pathology.diabetes;
+            document.getElementById('path-kidney').checked = state.pathology.kidney;
+            document.getElementById('path-heart').checked = state.pathology.heart;
+            document.getElementById(id).style.display = 'flex'; 
+        }
+        
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+        
+        function saveAndReplan() {
+            state.user.weight = parseInt(document.getElementById('user-weight').value) || 65;
+            state.user.age = parseInt(document.getElementById('user-age').value) || 30;
+            state.user.wake = document.getElementById('user-wake').value;
+            state.user.sleep = document.getElementById('user-sleep').value;
+            state.user.restingHr = parseInt(document.getElementById('user-resting-hr').value) || 70;
+            state.pathology.diabetes = document.getElementById('path-diabetes').checked;
+            state.pathology.kidney = document.getElementById('path-kidney').checked;
+            state.pathology.heart = document.getElementById('path-heart').checked;
+            
+            closeModal('settings-modal');
+            autoCalculate(false);
+            replanSchedule();
+        }
+
+        async function callAI(p, sys) {
+            const response = await fetch(`${GEMINI_URL}?key=${apiKey}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ contents: [{ parts: [{ text: p }] }], systemInstruction: { parts: [{ text: sys }] } })
+            });
+            const data = await response.json();
+            return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        }
+
+        function saveData() { localStorage.setItem('water_ai_pro_v3', JSON.stringify(state)); }
+    </script>
+</body>
+</html>
